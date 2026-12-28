@@ -18,6 +18,18 @@ dependencyResolutionManagement {
         mavenCentral()
 // Android Resolver Repos Start
         def unityProjectPath = $/file:///**DIR_UNITYPROJECT**/$.replace("\\", "/")
+        maven {
+            url "https://maven.display.io/" // Assets/CleverAdsSolutions/Editor/CASAndroidDisplayIODependencies.xml:6
+        }
+        maven {
+            url "https://dl-maven-android.mintegral.com/repository/mbridge_android_sdk_oversea" // Assets/CleverAdsSolutions/Editor/CASAndroidOptimalAdsDependencies.xml:9
+        }
+        maven {
+            url "https://artifact.bytedance.com/repository/pangle" // Assets/CleverAdsSolutions/Editor/CASAndroidOptimalAdsDependencies.xml:9
+        }
+        maven {
+            url "https://ysonetwork.s3.eu-west-3.amazonaws.com/sdk/android" // Assets/CleverAdsSolutions/Editor/CASAndroidOptimalAdsDependencies.xml:9
+        }
         mavenLocal()
 // Android Resolver Repos End
         flatDir {

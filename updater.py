@@ -32,6 +32,8 @@ Requirements:
 Optional .env overrides:
   UNITY_EXE=   Full path to Unity binary (e.g. Unity.app/Contents/MacOS/Unity or Editor\\Unity.exe).
                Auto-discovered from ProjectSettings/ProjectVersion.txt if not set.
+  UNITY_DLL_EXE=  Same, but only for the dll command. Must be Unity 2021 or older:
+               UnityEngine.dll from 2022+ needs netstandard 2.1 and breaks the v3.5 build.
   UPM_CLI=     Full path to the upm CLI binary.
                Defaults to ~/.upm/bin/upm and installed automatically if missing.
 """
@@ -70,14 +72,14 @@ UNITY_PACKAGE_ASSETS = [
 # MARK: Unity executable discovery
 
 
-def find_unity_exe() -> str:
-    """Return path to Unity binary. Checks UNITY_EXE env var first, then
-    derives the path from ProjectSettings/ProjectVersion.txt."""
-    exe = os.environ.get("UNITY_EXE", "")
+def find_unity_exe(env_key: str = "UNITY_EXE") -> str:
+    """Return path to Unity binary. Checks env_key (.env, then environment)
+    first, then derives the path from ProjectSettings/ProjectVersion.txt."""
+    exe = os.environ.get(env_key, "")
     if exe:
         if os.path.isfile(exe):
             return exe
-        print(f"WARNING: UNITY_EXE is set but file not found: {exe}\n"
+        print(f"WARNING: {env_key} is set but file not found: {exe}\n"
               "  Falling back to auto-detection.", file=sys.stderr)
 
     version_file = os.path.join(
@@ -117,7 +119,7 @@ def find_unity_exe() -> str:
 
     print(
         "ERROR: Unity executable not found.\n"
-        "  Set the UNITY_EXE environment variable to the full path of the Unity binary.",
+        f"  Set the {env_key} environment variable to the full path of the Unity binary.",
         file=sys.stderr,
     )
     sys.exit(1)
@@ -131,8 +133,11 @@ def build_common_dll(unity_exe):
         PACKAGE_DIR, "Source~", "CleverAdsSolutions.Common", "CleverAdsSolutions.Common.csproj"
     )
     # csproj compiles Source\**\*.cs, so new files need no csproj changes
+    # VS Code's C# Dev Kit injects its .NET 10 targets into terminals through
+    # CustomAfterMicrosoftCommonTargets; Mono msbuild cannot load them, so clear it.
     subprocess.run(
-        ["msbuild", csproj, f"/p:ReferencePath={managed_dir}"], check=True)
+        ["msbuild", csproj, f"/p:ReferencePath={managed_dir}",
+         "/p:CustomAfterMicrosoftCommonTargets="], check=True)
 
     # Force-add sources from Source~ (ignored by the global '*~' rule).
     # Git pathspec '*' also matches '/', so subfolders are included.
@@ -174,7 +179,7 @@ def pack_unity_package(unity_exe: str, version: str) -> str:
 
 
 def load_dotenv():
-    """Load variables from .env file into os.environ (does not override existing vars)."""
+    """Load variables from .env file into os.environ. Non-empty values override existing vars."""
     env_file = os.path.join(PROJECT_DIR, ".env")
     if not os.path.isfile(env_file):
         return
@@ -184,7 +189,8 @@ def load_dotenv():
             if not line or line.startswith("#") or "=" not in line:
                 continue
             key, _, value = line.partition("=")
-            os.environ.setdefault(key.strip(), value.strip())
+            if value.strip():
+                os.environ[key.strip()] = value.strip()
 
 
 def require_upm_cli():
@@ -497,8 +503,7 @@ if __name__ == "__main__":
         copy_unity_bridge()
         copy_sample_assets()
     elif args.command == "dll":
-        unity_exe = find_unity_exe()
-        build_common_dll(unity_exe)
+        build_common_dll(find_unity_exe("UNITY_DLL_EXE"))
     elif args.command == "release":
         version, notes = _read_latest_changelog()
         unity_exe = find_unity_exe()
